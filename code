@@ -1,0 +1,95 @@
+import serial
+import math
+import matplotlib.pyplot as plt
+import time
+SERIAL_PORT = '/dev/ttyACM0'
+BAUD_RATE = 115200
+def polar_to_cartesian(angle_deg, dist_cm):
+    rad = math.radians(angle_deg)
+    x = dist_cm * math.cos(rad)
+    y = dist_cm * math.sin(rad)
+    return x, y
+def main():
+    ser = serial.Serial(SERIAL_PORT, BAUD_RATE, timeout=1)
+    time.sleep(2)
+    plt.ion()
+    fig, ax = plt.subplots()
+    try:
+        while True:
+            xs = []
+            ys = []
+            angles = []
+            distances = []
+            points_per_sweep = (180 // 5) + 1
+            for _ in range(points_per_sweep):
+                line = ser.readline().decode('utf-8', errors='ignore').strip()
+                if not line or ',' not in line:
+                    continue
+                angle_str, dist_str = line.split(',')
+                try:
+                    angle = float(angle_str)
+                    dist = float(dist_str)
+                except ValueError:
+                    continue
+                if dist <= 0:
+                    continue
+                angles.append(angle)
+                distances.append(dist)
+                x, y = polar_to_cartesian(angle, dist)
+                xs.append(x)
+                ys.append(y)
+            ax.clear()
+            ax.plot(xs, ys, 'bo-', label='Ultrasonic Perimeter')
+            ax.plot(0, 0, 'ro', label='Robot')
+            ax.set_xlabel('X (cm)')
+            ax.set_ylabel('Y (cm)')
+            ax.set_title('Ultrasonic Sensor Scan Perimeter')
+            ax.axis('equal')
+            ax.legend()
+            plt.pause(0.1)
+    except KeyboardInterrupt:
+        print("\nExiting.")
+    finally:
+        ser.close()
+        plt.close()
+if __name__ == "__main__":
+    main()
+Arduino
+#include <Servo.h>
+Servo servo;
+const int trigPin = A4;
+const int echoPin = A5;
+const int servoPin = 3;
+void setup() {
+  Serial.begin(115200);
+  servo.attach(servoPin);
+  pinMode(trigPin, OUTPUT);
+  pinMode(echoPin, INPUT);
+}
+long readUltrasonicDistance() {
+  digitalWrite(trigPin, LOW);
+  delayMicroseconds(2);
+  digitalWrite(trigPin, HIGH);
+  delayMicroseconds(10);
+  digitalWrite(trigPin, LOW);
+  long duration = pulseIn(echoPin, HIGH, 30000); // timeout 30ms for max ~5m
+  if (duration == 0) {
+    return -1;
+  }
+  long distance = duration * 0.034 / 2; // cm
+  return distance;
+}
+void loop() {
+  for (int angle = 0; angle <= 180; angle += 5) {
+    servo.write(angle);
+    delay(600);
+    long distance = readUltrasonicDistance();
+    if (distance < 0) {
+      distance = 0;
+    }
+    Serial.print(angle);
+    Serial.print(",");
+    Serial.println(distance);
+    delay(100);
+  }
+}
